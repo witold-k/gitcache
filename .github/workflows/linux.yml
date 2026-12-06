@@ -1,0 +1,17 @@
+name: Linux verification
+on:
+  push:
+    branches: [feature/bare-cache-library, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - run: cargo +stable build --release --bins
+      - run: cargo +stable test --release --all-targets
+      - run: cargo +stable clippy --all-targets -- -D warnings

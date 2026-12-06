@@ -23,9 +23,6 @@ gbuild: pull build
 
 rbuild: pull build-release install
 
-build-jvm:
-    RUSTFLAGS="-C panic=unwind" cargo jvm build --bin aifix --no-default-features
-
 cover-setup:
     cargo install cargo-llvm-cov
     rustup component add llvm-tools-preview
@@ -42,28 +39,11 @@ cover-text:
 install:
 	cargo build --release
 	cargo clippy --release
-	cp {{target_dir}}/release/aifix ~/bin
+	cp {{target_dir}}/release/gitcache ~/bin
+	cp {{target_dir}}/release/gitsm2json ~/bin
 
 fix:
-    RUST_BACKTRACE=1 {{target_dir}}/debug/aifix -l rust -t fix_code -f {{current_dir}} -f {{current_dir}}/..
-
-fixd:
-    RUST_BACKTRACE=1 {{target_dir}}/debug/aifix -d -l rust -t fix_code -f {{current_dir}} -f {{current_dir}}/..
-
-fixws:
-    RUST_BACKTRACE=1 {{target_dir}}/debug/aifix -l rust -t fix_code -w ~/svn/_workspace -f {{current_dir}} -f {{current_dir}}/.. -f ~/svn/_workspace
-
-doc_item:
-    RUST_BACKTRACE=1 {{target_dir}}/debug/aifix -l rust -t write_item_doc -s src/aiagentloop.rs -f {{current_dir}} -f {{current_dir}}/..
-
-review:
-    RUST_BACKTRACE=1 {{target_dir}}/debug/aifix -l rust -t review_code -s src/aiagentloop.rs -f {{current_dir}} -f {{current_dir}}/..
-
-doc_module:
-    RUST_BACKTRACE=1 {{target_dir}}/debug/aifix -l rust -t write_module_doc -s src/aiagentloop.rs -f {{current_dir}} -f {{current_dir}}/..
-
-test-jvm:
-    java -cp $HOME/.local/share/cargo-jvm/rustc_codegen_jvm/runtime/build/libs/runtime-0.1.0.jar:{{target_dir}}/jvm-unknown-jvm/debug/collect_to_md.jar aifix.aifix
+    RUST_BACKTRACE=1 aifix -l rust -t fix_code -f {{current_dir}} -f {{current_dir}}/..
 
 clean:
 	rm Cargo.lock

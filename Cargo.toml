@@ -1,6 +1,9 @@
 [package]
+default-run = "gitcache"
 name = "gitcache"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.89"
 
 [dependencies]
+threadpool = { git = "https://github.com/witold-k/threadpool", rev = "61f8eedb60845c655bbd72ca346d6b5781698957" }

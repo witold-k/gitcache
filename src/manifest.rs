@@ -83,26 +83,26 @@ pub fn validate_entries(entries: &[ManifestEntry]) -> Result<(), CacheError> {
 }
 
 impl Parser<'_> {
-    fn err(&self, message: &str) -> CacheError {
+    pub(crate) fn err(&self, message: &str) -> CacheError {
         CacheError::Manifest(format!("{message} at byte {}", self.pos))
     }
-    fn space(&mut self) {
+    pub(crate) fn space(&mut self) {
         while self.pos < self.input.len() && self.input[self.pos].is_ascii_whitespace() {
             self.pos += 1;
         }
     }
-    fn take(&mut self, b: u8) -> bool {
+    pub(crate) fn take(&mut self, b: u8) -> bool {
         if self.input.get(self.pos) == Some(&b) { self.pos += 1; true } else { false }
     }
-    fn expect(&mut self, b: u8) -> Result<(), CacheError> {
+    pub(crate) fn expect(&mut self, b: u8) -> Result<(), CacheError> {
         self.space();
         if self.take(b) { Ok(()) } else { Err(self.err(&format!("expected '{}'", b as char))) }
     }
-    fn finish(&mut self) -> Result<(), CacheError> {
+    pub(crate) fn finish(&mut self) -> Result<(), CacheError> {
         self.space();
         if self.pos == self.input.len() { Ok(()) } else { Err(self.err("trailing content")) }
     }
-    fn string(&mut self) -> Result<String, CacheError> {
+    pub(crate) fn string(&mut self) -> Result<String, CacheError> {
         self.space();
         if !self.take(b'"') { return Err(self.err("expected JSON string")); }
         let mut out = String::new();
@@ -172,3 +172,92 @@ pub fn load_manifest(path: &Path) -> Result<Vec<String>, CacheError> {
     parse_manifest(&fs::read_to_string(path)?)
 }
 
+
+/// Merge identical primary URLs and their explicitly declared aliases.
+/// Reject ambiguous cache destinations rather than guessing equivalence.
+pub fn sorted_entries(entries: Vec<ManifestEntry>) -> Result<Vec<ManifestEntry>, CacheError> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut merged = BTreeMap::<String, BTreeSet<String>>::new();
+    for entry in entries {
+        let aliases = merged.entry(entry.url.clone()).or_default();
+        aliases.extend(entry.aliases.into_iter().filter(|alias| alias != &entry.url));
+    }
+    let mut keyed = Vec::new();
+    for (url, aliases) in merged {
+        let path = crate::repository_for(&url)?.relative_path;
+        keyed.push((path, ManifestEntry { url, aliases: aliases.into_iter().collect() }));
+    }
+    keyed.sort_by(|(a, x), (b, y)| crate::submodules::compare_paths(a, b).then_with(|| x.url.cmp(&y.url)));
+    let entries: Vec<_> = keyed.into_iter().map(|(_, entry)| entry).collect();
+    validate_entries(&entries)?;
+    Ok(entries)
+}
+
+/// Serialize the native cache manifest, retaining explicit aliases.
+pub fn entries_to_json(entries: &[ManifestEntry]) -> String {
+    use crate::submodules::quote;
+    let rows: Vec<_> = entries.iter().map(|entry| {
+        if entry.aliases.is_empty() {
+            format!("  {{ \"url\": {} }}", quote(&entry.url))
+        } else {
+            let aliases = entry.aliases.iter().map(|alias| quote(alias)).collect::<Vec<_>>().join(", ");
+            format!("  {{ \"url\": {}, \"aliases\": [{}] }}", quote(&entry.url), aliases)
+        }
+    }).collect();
+    format!("[\n{}\n]\n", rows.join(",\n"))
+}
+
+/// Normalize an existing native manifest without performing any Git operations.
+pub fn sort_file(path: &Path) -> Result<(usize, usize), CacheError> {
+    use std::io::Write;
+    let path = path.canonicalize()?;
+    let entries = load_entries(&path)?;
+    let before = entries.len();
+    let entries = sorted_entries(entries)?;
+    let json = entries_to_json(&entries);
+    let permissions = fs::metadata(&path)?.permissions();
+    let parent = path.parent().ok_or_else(|| CacheError::Manifest("missing output parent".into()))?;
+    for index in 0..1024 {
+        let temp = parent.join(format!(".gitcache-sort-{}-{index}.tmp", std::process::id()));
+        let mut file = match fs::OpenOptions::new().write(true).create_new(true).open(&temp) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        };
+        let result = file.write_all(json.as_bytes())
+            .and_then(|_| file.set_permissions(permissions.clone()))
+            .and_then(|_| file.sync_all());
+        drop(file);
+        if let Err(e) = result.and_then(|_| fs::rename(&temp, &path)) {
+            let _ = fs::remove_file(&temp);
+            return Err(e.into());
+        }
+        return Ok((before, entries.len()));
+    }
+    Err(CacheError::Manifest("cannot allocate temporary sort output".into()))
+}
+
+
+/// Publish a validated native manifest atomically in the destination directory.
+pub fn write_entries(output: &Path, entries: &[ManifestEntry]) -> Result<(), CacheError> {
+    use std::io::Write;
+    validate_entries(entries)?;
+    let json = entries_to_json(entries);
+    let parent = output.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    for index in 0..1024 {
+        let temp = parent.join(format!(".gitcache-export-{}-{index}.tmp", std::process::id()));
+        let mut file = match fs::OpenOptions::new().write(true).create_new(true).open(&temp) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        };
+        let result = file.write_all(json.as_bytes()).and_then(|_| file.sync_all());
+        drop(file);
+        if let Err(e) = result.and_then(|_| fs::rename(&temp, output)) {
+            let _ = fs::remove_file(&temp);
+            return Err(e.into());
+        }
+        return Ok(());
+    }
+    Err(CacheError::Manifest("cannot allocate temporary output".into()))
+}

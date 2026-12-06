@@ -29,10 +29,11 @@ fn persistent_lock_is_reusable() {
     file.try_lock().unwrap();
     let options = gitcache::CacheOptions::default();
     assert!(gitcache::cache::populate(&root, &[], &options, |_| {}).is_err());
+    file.unlock().expect("release test publication lock");
     drop(file);
-    assert!(gitcache::cache::populate(&root, &[], &options, |_| {}).is_ok());
+    gitcache::cache::populate(&root, &[], &options, |_| {}).expect("reacquire released publication lock");
     assert!(path.exists());
-    assert!(gitcache::cache::populate(&root, &[], &options, |_| {}).is_ok());
+    gitcache::cache::populate(&root, &[], &options, |_| {}).expect("reuse publication lock after cache drop");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -120,4 +121,29 @@ fn isolated_checkout_probe() {
         Default::default(), Default::default()).unwrap();
     gitcache::git::validate_checkout(&root).unwrap();
     std::fs::remove_dir_all(root).unwrap();
+}
+
+
+#[test]
+fn concurrent_cache_writer_is_rejected() {
+    use std::{fs, process::Command, time::{SystemTime, UNIX_EPOCH}};
+    let root = std::env::temp_dir().join(format!("gitcache-contention-{}-{}", std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir_all(root.join(".gitcache")).unwrap();
+    let lock = fs::OpenOptions::new().read(true).write(true).create_new(true)
+        .open(root.join(".gitcache/publish.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let manifest = root.join("repos.json");
+    fs::write(&manifest, "[]").unwrap();
+    let run = || Command::new(env!("CARGO_BIN_EXE_gitcache")).arg(&manifest).arg(&root).output().unwrap();
+    let blocked = run();
+    assert!(!blocked.status.success());
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("cannot acquire lock"));
+    assert!(!root.join("gitconfig").exists());
+    lock.unlock().unwrap();
+    drop(lock);
+    let allowed = run();
+    assert!(allowed.status.success(), "{:?}", allowed);
+    assert!(root.join("gitconfig").exists());
+    fs::remove_dir_all(root).unwrap();
 }

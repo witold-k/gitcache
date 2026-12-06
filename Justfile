@@ -41,6 +41,7 @@ install:
 	cargo clippy --release
 	cp {{target_dir}}/release/gitcache ~/bin
 	cp {{target_dir}}/release/gitsm2json ~/bin
+	cp {{target_dir}}/release/gitmodules2json ~/bin
 
 fix:
     RUST_BACKTRACE=1 aifix -l rust -t fix_code -f {{current_dir}} -f {{current_dir}}/..

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Witold Kaminski
 
-use std::{env, fs, path::PathBuf, process};
+use std::{io::{self, Write}, process};
 
 fn main() {
     if let Err(e) = run() {
@@ -11,13 +11,10 @@ fn main() {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = env::args_os().skip(1);
-    let root = PathBuf::from(args.next().unwrap_or_else(|| ".".into()));
-    let output = args.next();
-    if args.next().is_some() {
-        return Err("usage: gitsm2json [repository-dir] [output.json]".into());
-    }
-    let json = gitcache::submodules::to_json(&gitcache::submodules::collect(&root)?);
-    if let Some(path) = output { fs::write(path, json)?; } else { print!("{json}"); }
+    let Some(args) = gitcache::cli::export_args("gitsm2json", "Recursively export initialized Git submodules as a cache manifest.")? else { return Ok(()); };
+    let entries = gitcache::manifest::sorted_entries(gitcache::submodules::collect(&args.root)?
+        .into_iter().map(|url| gitcache::ManifestEntry { url, aliases: Vec::new() }).collect())?;
+    if let Some(path) = args.output { gitcache::manifest::write_entries(&path, &entries)?; }
+    else { io::stdout().lock().write_all(gitcache::manifest::entries_to_json(&entries).as_bytes())?; }
     Ok(())
 }

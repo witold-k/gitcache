@@ -13,7 +13,19 @@ fn main() {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args_os().skip(1);
-    let manifest = PathBuf::from(args.next().ok_or("usage: gitcache <manifest.json> <cache-dir> [workers] [timeout-seconds] [upstream-config]")?);
+    let first = args.next().ok_or("usage: gitcache <manifest.json> <cache-dir> [workers] [timeout-seconds] [upstream-config] | gitcache --sort <manifest.json>")?;
+    if first == "-h" || first == "--help" {
+        println!("Usage: gitcache <manifest.json> <cache-dir> [workers] [timeout-seconds] [upstream-config]\n       gitcache --sort <manifest.json>\n\nPopulate a local Git mirror cache or sort a manifest in place.\n\nDefaults: 16 workers, 1800 seconds timeout.\n  -h, --help  Show this help\n  --sort      Sort and deduplicate a manifest without Git operations");
+        return Ok(());
+    }
+    if first == "--sort" {
+        let path = PathBuf::from(args.next().ok_or("usage: gitcache --sort <manifest.json>")?);
+        if args.next().is_some() { return Err("usage: gitcache --sort <manifest.json>".into()); }
+        let (before, after) = gitcache::manifest::sort_file(&path)?;
+        eprintln!("{}: {before} entries -> {after} entries", path.display());
+        return Ok(());
+    }
+    let manifest = PathBuf::from(first);
     let root = PathBuf::from(args.next().ok_or("missing cache-dir")?);
     let mut options = CacheOptions::default();
     if let Some(value) = args.next() { options.workers = value.to_str().ok_or("invalid workers")?.parse()?; }

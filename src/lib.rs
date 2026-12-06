@@ -8,6 +8,7 @@ pub mod cache;
 mod error;
 pub mod git;
 pub mod manifest;
+pub mod fetcher_modules;
 pub mod runcommand;
 pub mod submodules;
 
@@ -37,7 +38,7 @@ pub struct SyncResult {
     pub result: Result<(), CacheError>,
 }
 
-struct Parser<'a> { input: &'a [u8], pos: usize }
+pub(crate) struct Parser<'a> { pub(crate) input: &'a [u8], pub(crate) pos: usize }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CommandOptions<'a> {
@@ -95,3 +96,6 @@ pub struct ManifestEntry {
     pub url: String,
     pub aliases: Vec<String>,
 }
+
+#[doc(hidden)]
+pub mod cli;

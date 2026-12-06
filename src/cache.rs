@@ -94,6 +94,7 @@ where F: Fn(&SyncResult) + Send + Sync + 'static {
 
     fs::create_dir_all(root)?;
     let root = root.canonicalize()?;
+    if repositories.is_empty() { return Ok(Vec::new()); }
     let results = Arc::new(Mutex::new(Vec::new()));
     let pool = ThreadPool::new(options.workers).map_err(|e| CacheError::Pool(e.to_string()))?;
     let progress = Arc::new(progress);
@@ -131,6 +132,13 @@ impl CacheLock {
         file.try_lock().map_err(|e| CacheError::InvalidCache(
             format!("cannot acquire lock {}: {e}", path.display())))?;
         Ok(Self { _file: file })
+    }
+}
+impl Drop for CacheLock {
+    fn drop(&mut self) {
+        // Explicitly release the advisory lock even if a concurrent fork
+        // temporarily inherited the open file description.
+        let _ = self._file.unlock();
     }
 }
 impl StagingDirectory {

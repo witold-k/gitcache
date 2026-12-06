@@ -4,6 +4,27 @@ name = "gitcache"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
+description = "Local bare Git repository cache and manifest utilities"
+license = "Apache-2.0"
+repository = "https://github.com/witold-k/gitcache"
+readme = "README.md"
+authors = ["Witold Kaminski"]
+keywords = ["git", "cache", "mirror", "build"]
+categories = ["command-line-utilities", "development-tools"]
+publish = false
+
+[[bin]]
+name = "gitcache"
+path = "src/bin/gitcache.rs"
+
+[[bin]]
+name = "gitsm2json"
+path = "src/bin/gitsm2json.rs"
+
+[[bin]]
+name = "gitmodules2json"
+path = "src/bin/gitmodules2json.rs"
 
 [dependencies]
 threadpool = { git = "https://github.com/witold-k/threadpool", rev = "61f8eedb60845c655bbd72ca346d6b5781698957" }
+

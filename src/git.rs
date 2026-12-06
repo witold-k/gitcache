@@ -93,7 +93,7 @@ fn clean_segment(s: &str) -> Result<&str, CacheError> {
     Ok(s)
 }
 
-// Preserve host/namespace/repository.git under the cache root.
+// Preserve host/[namespace/]repository.git under the cache root.
 pub fn repository_for(url: &str) -> Result<Repository, CacheError> {
     let (host, path) = if let Some((scheme, rest)) = url.split_once("://") {
         if !matches!(scheme, "http" | "https" | "ssh" | "git") {
@@ -123,9 +123,6 @@ pub fn repository_for(url: &str) -> Result<Repository, CacheError> {
     }
     let path = path.trim_end_matches('/');
     let segments: Vec<&str> = path.split('/').collect();
-    if segments.len() < 2 {
-        return Err(CacheError::InvalidUrl("expected namespace/repository".into()));
-    }
     let mut relative = PathBuf::from(host);
     for (i, segment) in segments.iter().enumerate() {
         let final_name;

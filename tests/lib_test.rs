@@ -25,6 +25,11 @@ fn url_layout() {
         repository_for("git@github.com:org/myrepo.git").unwrap().relative_path,
         PathBuf::from("github.com/org/myrepo.git")
     );
+    for url in ["https://host/repo.git", "git@host:repo.git", "ssh://git@host/repo.git", "git://host/repo"] {
+        assert_eq!(repository_for(url).unwrap().relative_path, PathBuf::from("host/repo.git"));
+    }
+    assert!(repository_for("https://host/").is_err());
+    assert!(repository_for("https://host/.git").is_err());
     assert!(repository_for("https://host/org/../repo").is_err());
     assert!(repository_for("https://host/org/abc%2Fdef").is_err());
 }
